@@ -1,16 +1,29 @@
-const tracks=['Session context','Warehouse economics','Caching & history','Pruning & scans','Portfolio SQL','Windows & ranking','JSON & arrays','Loading & quality','Incremental pipelines','Access & recovery']
-const prefixes=[
-'',
-"WITH w(job,wait_ms,run_ms,credits_hr) AS (SELECT * FROM VALUES ('A',54000,6000,2),('B',0,60000,4),('C',10000,20000,2))",
-'',
-'FROM SNOWFLAKE_SAMPLE_DATA.TPCH_SF1.LINEITEM',
-"WITH h(issuer,q,par) AS (SELECT * FROM VALUES ('Atlas',1,40),('Atlas',1,60),('Birch',1,50),('Atlas',2,125),('Cedar',2,125))",
-"WITH h(issuer,q,par) AS (SELECT * FROM VALUES ('Atlas',1,100),('Birch',1,50),('Atlas',2,125),('Cedar',2,125),('Atlas',3,90),('Cedar',3,80))",
-"WITH src AS (SELECT PARSE_JSON(column1) AS v FROM VALUES ('{\"id\":\"A\",\"bonds\":[{\"par\":40},{\"par\":60}]}'),('{\"id\":\"B\",\"bonds\":[]}'))",
-"WITH raw(id,amt,dt) AS (SELECT * FROM VALUES (1,'40','2025-01-01'),(2,'NA','2025-01-02'),(3,'60','bad'),(4,'0','2025-01-04'))",
-"WITH events(seq,id,op,amt) AS (SELECT * FROM VALUES (1,'A','I',40),(2,'B','I',60),(3,'A','U',50),(4,'B','D',NULL),(5,'C','I',20))",
-"WITH h(desk,acct,par) AS (SELECT * FROM VALUES ('A','AC1234',40),('A','AC5678',60),('B','AC9876',75))"]
-const examples=`Check your connection|0|SELECT CURRENT_ROLE(), CURRENT_WAREHOUSE();|Your active role and compute context. A missing warehouse may appear as NULL.|A session can authenticate before compute is selected. A constant query does not prove table access.|Include the current database and schema.|SELECT CURRENT_DATABASE(), CURRENT_SCHEMA();|These are defaults for resolving unqualified names.
+const tracks = [
+  'Session context',
+  'Warehouse economics',
+  'Caching & history',
+  'Pruning & scans',
+  'Portfolio SQL',
+  'Windows & ranking',
+  'JSON & arrays',
+  'Loading & quality',
+  'Incremental pipelines',
+  'Access & recovery',
+];
+const prefixes = [
+  '',
+  "WITH w(job,wait_ms,run_ms,credits_hr) AS (SELECT * FROM VALUES ('A',54000,6000,2),('B',0,60000,4),('C',10000,20000,2))",
+  '',
+  'FROM SNOWFLAKE_SAMPLE_DATA.TPCH_SF1.LINEITEM',
+  "WITH h(issuer,q,par) AS (SELECT * FROM VALUES ('Atlas',1,40),('Atlas',1,60),('Birch',1,50),('Atlas',2,125),('Cedar',2,125))",
+  "WITH h(issuer,q,par) AS (SELECT * FROM VALUES ('Atlas',1,100),('Birch',1,50),('Atlas',2,125),('Cedar',2,125),('Atlas',3,90),('Cedar',3,80))",
+  'WITH src AS (SELECT PARSE_JSON(column1) AS v FROM VALUES (\'{"id":"A","bonds":[{"par":40},{"par":60}]}\'),(\'{"id":"B","bonds":[]}\'))',
+  "WITH raw(id,amt,dt) AS (SELECT * FROM VALUES (1,'40','2025-01-01'),(2,'NA','2025-01-02'),(3,'60','bad'),(4,'0','2025-01-04'))",
+  "WITH events(seq,id,op,amt) AS (SELECT * FROM VALUES (1,'A','I',40),(2,'B','I',60),(3,'A','U',50),(4,'B','D',NULL),(5,'C','I',20))",
+  "WITH h(desk,acct,par) AS (SELECT * FROM VALUES ('A','AC1234',40),('A','AC5678',60),('B','AC9876',75))",
+];
+const examples =
+  `Check your connection|0|SELECT CURRENT_ROLE(), CURRENT_WAREHOUSE();|Your active role and compute context. A missing warehouse may appear as NULL.|A session can authenticate before compute is selected. A constant query does not prove table access.|Include the current database and schema.|SELECT CURRENT_DATABASE(), CURRENT_SCHEMA();|These are defaults for resolving unqualified names.
 Resolve a name|0|SELECT CURRENT_DATABASE() AS db_name, CURRENT_SCHEMA() AS schema_name;|One row with session defaults, possibly null.|Two worksheets can resolve the same short name differently. A qualified name still requires access.|Return a fallback when schema is unset.|SELECT COALESCE(CURRENT_SCHEMA(),'No schema selected');|COALESCE changes the displayed value only.
 Case-sensitive aliases|0|SELECT 40 AS par, 60 AS "Par";|Headers PAR and Par.|Unquoted identifiers normally fold to uppercase. Quoted mixed case needs exact spelling under default settings.|Add the two fields in an outer query.|SELECT par + "Par" AS total FROM (SELECT 40 AS par, 60 AS "Par");|The two distinct identifiers sum to 100.
 Inspect clock context|0|SELECT CURRENT_DATE(), CURRENT_TIMESTAMP();|The current session date and timestamp.|Reporting cutoffs depend on timezone. A UTC day can differ from the local business day.|Find the UTC calendar date.|SELECT TO_DATE(CONVERT_TIMEZONE('UTC',CURRENT_TIMESTAMP()));|Convert the instant before taking its date.
@@ -59,31 +72,284 @@ Model row restrictions|0|SELECT * FROM h WHERE desk='A';|Two rows.|This models a
 Mask identifiers|0|SELECT CONCAT('****',RIGHT(acct,2)) AS masked FROM h;|Three partially hidden IDs.|Projection changes displayed values without removing records. This is a simulation.|Suppress all identifiers for desk B.|SELECT desk,IFF(desk='B',NULL,RIGHT(acct,2)) AS suffix FROM h;|One NULL, two visible suffixes.
 Build a partner view|0|SELECT desk,SUM(par) FROM h GROUP BY desk;|A 100, B 75.|Aggregation removes account detail but small groups can reveal individual exposures.|Require two records in every published group.|SELECT desk,SUM(par) FROM h GROUP BY desk HAVING COUNT(*)>=2;|Only A remains. This is a teaching threshold, not a disclosure guarantee.
 Reconcile a bad update|0|SELECT acct,par,IFF(acct='AC1234',0,par) AS after_par FROM h;|One value falls from 40 to 0.|Model the prior snapshot and candidate repair before changing stored data.|Isolate the affected key.|SELECT acct FROM h WHERE par<>IFF(acct='AC1234',0,par);|AC1234. In a real repair also inspect intervening updates.
-Verify a recovery snapshot|5|CREATE TEMPORARY TABLE trail_restore_501 AS SELECT 40 AS par;~CREATE TEMPORARY TABLE trail_snapshot_501 AS SELECT * FROM trail_restore_501;~UPDATE trail_restore_501 SET par=0;~SELECT par FROM trail_snapshot_501;|The saved copy still shows 40.|Run sequentially in a new scratch session. This creates a physical snapshot for comparison. Close the session after the challenge.|Inspect the current value.|SELECT par FROM trail_restore_501;|Current value 0. Reading the snapshot does not undo the update.`.split('\n').map((line,i)=>{
-let [name,type,sql,out,why,task,answer,result]=line.split('|'),topic=Math.floor(i/5),prefix=prefixes[topic]
-function build(x){return ((prefix&&topic!==3&&type!=='5'?prefix+'\n':'')+x.replaceAll('@','FROM SNOWFLAKE_SAMPLE_DATA.TPCH_SF1.LINEITEM')).replaceAll('~','\n')}
-return {name,type:+type,sql:build(sql),out,why,task,answer:build(answer),result,topic,i}
-})
-const access=['Read-only','Session variable','Sample data','Session setting','Session history','Scratch schema'],needs=['Use an approved role and warehouse. Data is inline or session context only.','Use a new disposable session. Run UNSET before leaving.','Requires SELECT on SNOWFLAKE_SAMPLE_DATA.TPCH_SF1.LINEITEM. Queries can scan millions of rows.','Requires sample data access and a dedicated disposable session. Run cleanup even on failure.','Select a database and use your own active session. Empty history is possible.','Requires CREATE TABLE in an approved scratch schema. Use a fresh session, check the names are unused and close it afterward.'],levels=['Beginner','Intermediate','Intermediate','Advanced','Expert'],fields=['Elapsed time (ms)','Partitions scanned','Bytes scanned']
-let queryLab=''
-let journal=JSON.parse(localStorage.trailJournal||'{}'),filters=['','','','']
-function journalSave(){localStorage.trailJournal=JSON.stringify(journal)}
-function experimentPage(k){
-if(k!=null&&examples[k])return detail(k)
-let count=examples.filter(e=>journal[e.i]?.done).length
-root.innerHTML='<section class=summit>'+cap('Snowflake · Hands-on practice')+'<h1>Experiment Lab</h1>'+para('15 topics · SQL, Snowpark and Cortex. Exercises run in your Snowflake account only after you copy them. Some use synthetic teaching data, while others inspect your session or use shared sample data.')+'<div class=actions>'+B('Continue '+I(9),'go(5,'+(examples.find(e=>!journal[e.i]?.done)?.i??0)+')')+B('Lab journal','queryLab=\'\';filters.fill(\'\');filters[2]=\'Journal\';go(5)','secondary')+'</div></section><div class="card space">'+row('<h2>'+examples.length+' experiments</h2>',cap(count+' / '+examples.length+' complete'))+prog(count,examples.length)+'<p class=note>Use an authorized environment. Queries may consume credits. No connection to your account is made here.</p><input type=search class=space aria-label="Search experiments" placeholder="Search by number, topic, function or exercise…" oninput="queryLab=this.value;filterLabs()" id=labquery><div class=filterlab>'+arr([tracks,access,['Unfinished','Completed','Journal'],[...new Set(levels)]],(v,i)=>'<select aria-label="'+['Topic','Access','Status','Level'][i]+'" onchange="filters['+i+']=this.value;filterLabs()"><option value="">'+['All topics','All access types','All statuses','All levels'][i]+'</option>'+arr(v,x=>'<option '+(filters[i]===x?'selected':'')+'>'+x+'</option>')+'</select>')+'</div><div class=row><b id=matchesLab></b>'+B('Clear filters',"queryLab='';filters.fill('');go(5)",'secondary')+'</div><div id=lablist></div></div>'
-$("#labquery").value=queryLab;filterLabs()
+Verify a recovery snapshot|5|CREATE TEMPORARY TABLE trail_restore_501 AS SELECT 40 AS par;~CREATE TEMPORARY TABLE trail_snapshot_501 AS SELECT * FROM trail_restore_501;~UPDATE trail_restore_501 SET par=0;~SELECT par FROM trail_snapshot_501;|The saved copy still shows 40.|Run sequentially in a new scratch session. This creates a physical snapshot for comparison. Close the session after the challenge.|Inspect the current value.|SELECT par FROM trail_restore_501;|Current value 0. Reading the snapshot does not undo the update.`
+    .split('\n')
+    .map((line, i) => {
+      let [name, type, sql, out, why, task, answer, result] = line.split('|'),
+        topic = Math.floor(i / 5),
+        prefix = prefixes[topic];
+      function build(x) {
+        return (
+          (prefix && topic !== 3 && type !== '5' ? prefix + '\n' : '') +
+          x.replaceAll('@', 'FROM SNOWFLAKE_SAMPLE_DATA.TPCH_SF1.LINEITEM')
+        ).replaceAll('~', '\n');
+      }
+      return {
+        name,
+        type: +type,
+        sql: build(sql),
+        out,
+        why,
+        task,
+        answer: build(answer),
+        result,
+        topic,
+        i,
+      };
+    });
+const access = [
+    'Read-only',
+    'Session variable',
+    'Sample data',
+    'Session setting',
+    'Session history',
+    'Scratch schema',
+  ],
+  needs = [
+    'Use an approved role and warehouse. Data is inline or session context only.',
+    'Use a new disposable session. Run UNSET before leaving.',
+    'Requires SELECT on SNOWFLAKE_SAMPLE_DATA.TPCH_SF1.LINEITEM. Queries can scan millions of rows.',
+    'Requires sample data access and a dedicated disposable session. Run cleanup even on failure.',
+    'Select a database and use your own active session. Empty history is possible.',
+    'Requires CREATE TABLE in an approved scratch schema. Use a fresh session, check the names are unused and close it afterward.',
+  ],
+  levels = ['Beginner', 'Intermediate', 'Intermediate', 'Advanced', 'Expert'],
+  fields = ['Elapsed time (ms)', 'Partitions scanned', 'Bytes scanned'];
+let queryLab = '';
+let journal = JSON.parse(localStorage.trailJournal || '{}'),
+  filters = ['', '', '', ''];
+function journalSave() {
+  localStorage.trailJournal = JSON.stringify(journal);
 }
-function labResults(){return examples.filter(e=>{let j=journal[e.i];return (!queryLab.trim()||(/^\d+$/.test(queryLab.trim())?Number(queryLab)===e.i+1:[tracks[e.topic],e.name,e.sql,e.task,e.answer].join(' ').toLowerCase().includes(queryLab.trim().toLowerCase())))&&(!filters[0]||tracks[e.topic]===filters[0])&&(!filters[1]||access[e.type]===filters[1])&&(!filters[3]||levelFor(e)===filters[3])&&(!filters[2]||(filters[2]==='Journal'?j?.notes||j?.values?.some(Boolean):filters[2]==='Completed'?j?.done:!j?.done))})}
-function filterLabs(){let list=labResults()
-$('#matchesLab').textContent=list.length+' experiments · '+list.filter(x=>journal[x.i]?.done).length+' completed';$('#lablist').innerHTML=arr(list,e=>B('<span class="icon i'+e.topic%4+'">'+(journal[e.i]?.done?'✓':String(e.i+1).padStart(2,'0'))+'</span><div>'+e.name+'<p>'+tracks[e.topic]+' · '+levelFor(e)+' · '+access[e.type]+'</p></div><span class=push>'+I(10)+'</span>','go(5,'+e.i+')','item'))||para('No matches. Change a filter or add a journal entry.')}
-function contextFor(e){
-return ['Live SQL · inline data or session context','Live session state · use a disposable session','Live query · Snowflake shared sample data','Live session setting · use a dedicated session','Live query history · reads your current session','Live DDL · isolated scratch schema required','Teaching model · synthetic SQL data','Live DDL · temporary sandbox objects','Live Snowpark Python · worksheet execution','Live Cortex inference · approved use and possible service charges','Live metadata inspection · visibility follows your role','Live dynamic table · refresh can consume warehouse credits'][e.type]||'Review the access notes before running'
+function experimentPage(k) {
+  if (k != null && examples[k]) return detail(k);
+  let count = examples.filter((e) => journal[e.i]?.done).length;
+  root.innerHTML =
+    '<section class=summit>' +
+    cap('Snowflake · Hands-on practice') +
+    '<h1>Experiment Lab</h1>' +
+    para(
+      '15 topics · SQL, Snowpark and Cortex. Exercises run in your Snowflake account only after you copy them. Some use synthetic teaching data, while others inspect your session or use shared sample data.',
+    ) +
+    '<div class=actions>' +
+    B('Continue ' + I(9), 'go(5,' + (examples.find((e) => !journal[e.i]?.done)?.i ?? 0) + ')') +
+    B('Lab journal', "queryLab='';filters.fill('');filters[2]='Journal';go(5)", 'secondary') +
+    '</div></section><div class="card space">' +
+    row(
+      '<h2>' + examples.length + ' experiments</h2>',
+      cap(count + ' / ' + examples.length + ' complete'),
+    ) +
+    prog(count, examples.length) +
+    '<p class=note>Use an authorized environment. Queries may consume credits. No connection to your account is made here.</p><input type=search class=space aria-label="Search experiments" placeholder="Search by number, topic, function or exercise…" oninput="queryLab=this.value;filterLabs()" id=labquery><div class=filterlab>' +
+    arr(
+      [tracks, access, ['Unfinished', 'Completed', 'Journal'], [...new Set(levels)]],
+      (v, i) =>
+        '<select aria-label="' +
+        ['Topic', 'Access', 'Status', 'Level'][i] +
+        '" onchange="filters[' +
+        i +
+        ']=this.value;filterLabs()"><option value="">' +
+        ['All topics', 'All access types', 'All statuses', 'All levels'][i] +
+        '</option>' +
+        arr(v, (x) => '<option ' + (filters[i] === x ? 'selected' : '') + '>' + x + '</option>') +
+        '</select>',
+    ) +
+    '</div><div class=row><b id=matchesLab></b>' +
+    B('Clear filters', "queryLab='';filters.fill('');go(5)", 'secondary') +
+    '</div><div id=lablist></div></div>';
+  $('#labquery').value = queryLab;
+  filterLabs();
 }
-function detail(i){let e=examples[i],j=journal[i]??={values:[]}
-let code=(v,id)=>'<pre id="'+id+'">'+esc(v)+'</pre>'+B('Copy code',"copyExp('"+id+"',this)",'secondary')
-root.innerHTML='<div class=focus>'+B('← All experiments','go(5)','secondary')+B('More in '+tracks[e.topic],'topicOnly('+e.topic+')','space secondary')+'<article class="card chapter space">'+cap('Experiment '+(i+1)+' / '+examples.length+' · '+levelFor(e))+'<h2>'+e.name+'</h2><div class=box><b>'+access[e.type]+'</b> · '+contextFor(e)+'. '+needs[e.type]+' Review the requirements before copying code.</div>'+cap('01 · '+tracks[e.topic])+'<h3>'+(e.type===8?'Predict, then run in a Python worksheet':'Predict, then run in Snowsight')+'</h3>'+(e.type===7||e.type===11?'<div class=bad>Run one statement at a time. Stop on any error. Use only an empty personal sandbox. Never drop or modify a pre-existing object. Check the solution for cleanup before starting.</div>':'')+code(e.sql,'starter')+'<details><summary>Expected result & reasoning</summary>'+para(e.out)+para(e.why)+'</details><section>'+cap('02 · Independent challenge')+para(e.task)+'<details><summary>Show solution</summary>'+code(e.answer,'solution')+para(e.result)+'</details></section><section>'+cap('03 · Personal lab journal')+'<p>Use comparable runs. Record numbers and general observations only. Keep company data, identifiers and SQL out of this journal.</p><div class=measure><b>Metric</b><b>Run 1</b><b>Run 2</b><b>Change</b>'+arr(fields,(f,k)=>'<span>'+f+'</span>'+arr([0,1],n=>'<input type=number min=0 step=any aria-label="'+f+' run '+(n+1)+'" id=metric'+(2*k+n)+' oninput="logMetric('+i+','+(2*k+n)+',this)">')+'<b id=delta'+k+'></b>')+'</div><textarea aria-label="Observations" placeholder="What changed? What would you test next?" oninput="journal['+i+'].notes=this.value;journalSave()"></textarea><div class=muted>Autosaved in this browser · separate from study backups</div><div class=actions>'+B(j.done?'✓ Complete · Undo':'Mark complete','journal['+i+'].done=!journal['+i+'].done;journalSave();this.textContent=journal['+i+'].done?\'✓ Complete · Undo\':\'Mark complete\'')+B(nextExp(i)!=null?'Next experiment →':'Back to results',nextExp(i)==null?'go(5)':'go(5,'+nextExp(i)+')','secondary')+'</div></section></article></div>'
-$('textarea').value=j.notes||'';for(let k=0;k<6;k++)$('#metric'+k).value=j.values[k]??'';deltas(j)}
-function logMetric(i,k,x){journal[i].values[k]=x.validity.valid?x.value:'';journalSave();deltas(journal[i])}
-function deltas(j){fields.forEach((_,k)=>{let a=j.values[2*k],b=j.values[2*k+1];$('#delta'+k).textContent=!a||!b?'—':+a===0?(+b===0?'0':'+'+b):((b-a)/a*100).toFixed(1)+'%'})}
-async function copyExp(id,b){let node=$('#'+id);try{await navigator.clipboard.writeText(node.textContent);b.textContent='Copied ✓'}catch{let r=document.createRange();r.selectNodeContents(node);getSelection().removeAllRanges();getSelection().addRange(r);b.textContent='Selected · use Copy'}}
+function labResults() {
+  return examples.filter((e) => {
+    let j = journal[e.i];
+    return (
+      (!queryLab.trim() ||
+        (/^\d+$/.test(queryLab.trim())
+          ? Number(queryLab) === e.i + 1
+          : [tracks[e.topic], e.name, e.sql, e.task, e.answer]
+              .join(' ')
+              .toLowerCase()
+              .includes(queryLab.trim().toLowerCase()))) &&
+      (!filters[0] || tracks[e.topic] === filters[0]) &&
+      (!filters[1] || access[e.type] === filters[1]) &&
+      (!filters[3] || levelFor(e) === filters[3]) &&
+      (!filters[2] ||
+        (filters[2] === 'Journal'
+          ? j?.notes || j?.values?.some(Boolean)
+          : filters[2] === 'Completed'
+            ? j?.done
+            : !j?.done))
+    );
+  });
+}
+function filterLabs() {
+  let list = labResults();
+  $('#matchesLab').textContent =
+    list.length + ' experiments · ' + list.filter((x) => journal[x.i]?.done).length + ' completed';
+  $('#lablist').innerHTML =
+    arr(list, (e) =>
+      B(
+        '<span class="icon i' +
+          (e.topic % 4) +
+          '">' +
+          (journal[e.i]?.done ? '✓' : String(e.i + 1).padStart(2, '0')) +
+          '</span><div>' +
+          e.name +
+          '<p>' +
+          tracks[e.topic] +
+          ' · ' +
+          levelFor(e) +
+          ' · ' +
+          access[e.type] +
+          '</p></div><span class=push>' +
+          I(10) +
+          '</span>',
+        'go(5,' + e.i + ')',
+        'item',
+      ),
+    ) || para('No matches. Change a filter or add a journal entry.');
+}
+function contextFor(e) {
+  return (
+    [
+      'Live SQL · inline data or session context',
+      'Live session state · use a disposable session',
+      'Live query · Snowflake shared sample data',
+      'Live session setting · use a dedicated session',
+      'Live query history · reads your current session',
+      'Live DDL · isolated scratch schema required',
+      'Teaching model · synthetic SQL data',
+      'Live DDL · temporary sandbox objects',
+      'Live Snowpark Python · worksheet execution',
+      'Live Cortex inference · approved use and possible service charges',
+      'Live metadata inspection · visibility follows your role',
+      'Live dynamic table · refresh can consume warehouse credits',
+    ][e.type] || 'Review the access notes before running'
+  );
+}
+function detail(i) {
+  let e = examples[i],
+    j = (journal[i] ??= { values: [] });
+  let code = (v, id) =>
+    '<pre id="' +
+    id +
+    '">' +
+    esc(v) +
+    '</pre>' +
+    B('Copy code', "copyExp('" + id + "',this)", 'secondary');
+  root.innerHTML =
+    '<div class=focus>' +
+    B('← All experiments', 'go(5)', 'secondary') +
+    B('More in ' + tracks[e.topic], 'topicOnly(' + e.topic + ')', 'space secondary') +
+    '<article class="card chapter space">' +
+    cap('Experiment ' + (i + 1) + ' / ' + examples.length + ' · ' + levelFor(e)) +
+    '<h2>' +
+    e.name +
+    '</h2><div class=box><b>' +
+    access[e.type] +
+    '</b> · ' +
+    contextFor(e) +
+    '. ' +
+    needs[e.type] +
+    ' Review the requirements before copying code.</div>' +
+    cap('01 · ' + tracks[e.topic]) +
+    '<h3>' +
+    (e.type === 8 ? 'Predict, then run in a Python worksheet' : 'Predict, then run in Snowsight') +
+    '</h3>' +
+    (e.type === 7 || e.type === 11
+      ? '<div class=bad>Run one statement at a time. Stop on any error. Use only an empty personal sandbox. Never drop or modify a pre-existing object. Check the solution for cleanup before starting.</div>'
+      : '') +
+    code(e.sql, 'starter') +
+    '<details><summary>Expected result & reasoning</summary>' +
+    para(e.out) +
+    para(e.why) +
+    '</details><section>' +
+    cap('02 · Independent challenge') +
+    para(e.task) +
+    '<details><summary>Show solution</summary>' +
+    code(e.answer, 'solution') +
+    para(e.result) +
+    '</details></section><section>' +
+    cap('03 · Personal lab journal') +
+    '<p>Use comparable runs. Record numbers and general observations only. Keep company data, identifiers and SQL out of this journal.</p><div class=measure><b>Metric</b><b>Run 1</b><b>Run 2</b><b>Change</b>' +
+    arr(
+      fields,
+      (f, k) =>
+        '<span>' +
+        f +
+        '</span>' +
+        arr(
+          [0, 1],
+          (n) =>
+            '<input type=number min=0 step=any aria-label="' +
+            f +
+            ' run ' +
+            (n + 1) +
+            '" id=metric' +
+            (2 * k + n) +
+            ' oninput="logMetric(' +
+            i +
+            ',' +
+            (2 * k + n) +
+            ',this)">',
+        ) +
+        '<b id=delta' +
+        k +
+        '></b>',
+    ) +
+    '</div><textarea aria-label="Observations" placeholder="What changed? What would you test next?" oninput="journal[' +
+    i +
+    '].notes=this.value;journalSave()"></textarea><div class=muted>Autosaved in this browser · separate from study backups</div><div class=actions>' +
+    B(
+      j.done ? '✓ Complete · Undo' : 'Mark complete',
+      'journal[' +
+        i +
+        '].done=!journal[' +
+        i +
+        '].done;journalSave();this.textContent=journal[' +
+        i +
+        "].done?'✓ Complete · Undo':'Mark complete'",
+    ) +
+    B(
+      nextExp(i) != null ? 'Next experiment →' : 'Back to results',
+      nextExp(i) == null ? 'go(5)' : 'go(5,' + nextExp(i) + ')',
+      'secondary',
+    ) +
+    '</div></section></article></div>';
+  $('textarea').value = j.notes || '';
+  for (let k = 0; k < 6; k++) $('#metric' + k).value = j.values[k] ?? '';
+  deltas(j);
+}
+function logMetric(i, k, x) {
+  journal[i].values[k] = x.validity.valid ? x.value : '';
+  journalSave();
+  deltas(journal[i]);
+}
+function deltas(j) {
+  fields.forEach((_, k) => {
+    let a = j.values[2 * k],
+      b = j.values[2 * k + 1];
+    $('#delta' + k).textContent =
+      !a || !b
+        ? '—'
+        : +a === 0
+          ? +b === 0
+            ? '0'
+            : '+' + b
+          : (((b - a) / a) * 100).toFixed(1) + '%';
+  });
+}
+async function copyExp(id, b) {
+  let node = $('#' + id);
+  try {
+    await navigator.clipboard.writeText(node.textContent);
+    b.textContent = 'Copied ✓';
+  } catch {
+    let r = document.createRange();
+    r.selectNodeContents(node);
+    getSelection().removeAllRanges();
+    getSelection().addRange(r);
+    b.textContent = 'Selected · use Copy';
+  }
+}

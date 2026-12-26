@@ -1,5 +1,12 @@
-const domains=['Architecture & features','Accounts & governance','Loading & connectivity','Performance & transformation','Data collaboration'],weights=[31,20,18,21,10]
-const units=`1.1|Anatomy of a query|0|user-guide/intro-key-concepts
+const domains = [
+    'Architecture & features',
+    'Accounts & governance',
+    'Loading & connectivity',
+    'Performance & transformation',
+    'Data collaboration',
+  ],
+  weights = [31, 20, 18, 21, 10];
+const units = `1.1|Anatomy of a query|0|user-guide/intro-key-concepts
 Your reporting desk and ETL team share a billion rows. What must be independent? Follow one request before you decide. The session submits SQL. Cloud services verify privileges and resolve names. The optimizer examines metadata. If execution is necessary, a warehouse reads the required columns from shared storage and returns rows.
 Imagine two analysts on different warehouses. One loads new holdings and commits. The other can see the committed data in a subsequent statement without a copy operation. They share storage but can have different execution speeds because their compute resources and local caches differ. Suspending a warehouse stops its compute. It does not drop a schema or revoke grants.
 Session|Cloud services|Warehouse|Shared storage
@@ -259,7 +266,26 @@ Data clean room|Supports approved analyses across parties under collaboration co
 2|A partner lacks a Snowflake account and the provider agrees to cover its compute. Which option fits?
 3|A provider wants a discoverable Marketplace data product with usage information. What should it publish?
 4|Two firms want to run approved overlap analyses without exposing raw participant records to each other. What environment fits?
-13|A provider needs one direct relationship with a named account and another discoverable offering. Which distribution mechanisms match?`.split('\n#\n').map((t,i)=>{
-let [head,a,b,path,...rest]=t.split('\n'),[id,title,link,url]=head.split('|')
-return {id,title,i,link:+link,url,a,b,path:path.split('|'),terms:rest.slice(0,4).map(r=>r.split('|')),qs:rest.slice(4).map((r,j)=>{let [key,text]=r.split('|');return {id:i+'-'+j,u:i,text,key:[...key].map(n=>n-1)}}),d:+id[0]-1}})
-const bank=units.flatMap(u=>u.qs)
+13|A provider needs one direct relationship with a named account and another discoverable offering. Which distribution mechanisms match?`
+  .split('\n#\n')
+  .map((t, i) => {
+    let [head, a, b, path, ...rest] = t.split('\n'),
+      [id, title, link, url] = head.split('|');
+    return {
+      id,
+      title,
+      i,
+      link: +link,
+      url,
+      a,
+      b,
+      path: path.split('|'),
+      terms: rest.slice(0, 4).map((r) => r.split('|')),
+      qs: rest.slice(4).map((r, j) => {
+        let [key, text] = r.split('|');
+        return { id: i + '-' + j, u: i, text, key: [...key].map((n) => n - 1) };
+      }),
+      d: +id[0] - 1,
+    };
+  });
+const bank = units.flatMap((u) => u.qs);

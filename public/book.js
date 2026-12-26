@@ -1,8 +1,8 @@
-D[0][1]='user-guide/intro-key-concepts'
-D[9][1]='sql-reference/functions/ai_parse_document'
-D[13][1]='user-guide/snowflake-cortex/governance-and-availability/model-access-control'
-D[14][1]='user-guide/snowflake-cortex/ai-observability'
-const book=`Where does a SELECT actually run?
+D[0][1] = 'user-guide/intro-key-concepts';
+D[9][1] = 'sql-reference/functions/ai_parse_document';
+D[13][1] = 'user-guide/snowflake-cortex/governance-and-availability/model-access-control';
+D[14][1] = 'user-guide/snowflake-cortex/ai-observability';
+const book = `Where does a SELECT actually run?
 Follow a holdings query through Snowflake and explain why two teams can share data without sharing compute.
 Start with the table. When you load a standard Snowflake table, Snowflake organizes the rows into compressed micro-partitions in cloud storage. It stores data by column within each partition. A query that reads two columns can avoid reading the other columns. The table belongs to a database and schema, independent of the compute that loaded it.
 Follow the request. Cloud services check the session and privileges, resolve object names and build an execution plan. Metadata helps rule out partitions. If execution is required, the selected virtual warehouse uses its compute nodes to scan, filter and aggregate. The client receives the result. Suspending the warehouse releases compute while the table remains available to other warehouses.
@@ -256,4 +256,6 @@ Output · Ask for the fields you need and cap excessive output. Check for trunca
 Routing · Test a cheaper model on routine tasks and escalate difficult cases. Count both calls when an escalation occurs.
 A warehouse resource monitor is not a universal spending cap for every managed AI feature. Identify the billing component and use appropriate usage reporting, budgets and alerts.
 A shorter prompt saves 20% of spend but accepted answers fall from 90 to 60 per 100 requests. Did efficiency improve?
-Starting from 100 units, the old cost is 100 / 90 = 1.11 per accepted answer. The new cost is 80 / 60 = 1.33. The change increased cost per success and reduced quality.`.split('\n#\n').map(v=>v.split('\n'))
+Starting from 100 units, the old cost is 100 / 90 = 1.11 per accepted answer. The new cost is 80 / 60 = 1.33. The change increased cost per success and reduced quality.`
+  .split('\n#\n')
+  .map((v) => v.split('\n'));
